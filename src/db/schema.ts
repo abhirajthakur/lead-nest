@@ -1,5 +1,7 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
+  boolean,
+  check,
   integer,
   jsonb,
   pgEnum,
@@ -51,35 +53,95 @@ export const statusEnum = pgEnum("status", [
 
 export const user = pgTable("user", {
   id: uuid("id").defaultRandom().primaryKey(),
-  email: varchar("email", { length: 255 }).notNull().unique(),
-  password: varchar("password", { length: 255 }).notNull(),
-  fullName: varchar("full_name", { length: 255 }).notNull(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").default(false).notNull(),
+  image: text("image"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
 });
 
-export const buyer = pgTable("buyer", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  fullName: varchar("full_name", { length: 80 }).notNull(),
-  email: varchar("email", { length: 255 }),
-  phone: varchar("phone", { length: 15 }).notNull(),
-  city: cityEnum("city").notNull(),
-  propertyType: propertyTypeEnum("property_type").notNull(),
-  bhk: bhkEnum("bhk"),
-  purpose: purposeEnum("purpose").notNull(),
-  budgetMin: integer("budget_min"),
-  budgetMax: integer("budget_max"),
-  timeline: timelineEnum("timeline").notNull(),
-  source: sourceEnum("source").notNull(),
-  status: statusEnum("status").notNull().default("New"),
-  notes: text("notes"),
-  tags: jsonb("tags").$type<string[]>().default([]),
-  ownerId: uuid("owner_id")
-    .notNull()
-    .references(() => user.id),
+export const session = pgTable("session", {
+  id: text("id").primaryKey(),
+  expiresAt: timestamp("expires_at").notNull(),
+  token: text("token").notNull().unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
 });
+
+export const account = pgTable("account", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id").notNull(),
+  providerId: text("provider_id").notNull(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: timestamp("access_token_expires_at"),
+  refreshTokenExpiresAt: timestamp("refresh_token_expires_at"),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
+
+export const verification = pgTable("verification", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at")
+    .defaultNow()
+    .$onUpdate(() => /* @__PURE__ */ new Date())
+    .notNull(),
+});
+
+export const buyer = pgTable(
+  "buyer",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    fullName: varchar("full_name", { length: 80 }).notNull(),
+    email: varchar("email", { length: 255 }),
+    phone: varchar("phone", { length: 15 }).notNull(),
+    city: cityEnum("city").notNull(),
+    propertyType: propertyTypeEnum("property_type").notNull(),
+    bhk: bhkEnum("bhk"),
+    purpose: purposeEnum("purpose").notNull(),
+    budgetMin: integer("budget_min"),
+    budgetMax: integer("budget_max"),
+    timeline: timelineEnum("timeline").notNull(),
+    source: sourceEnum("source").notNull(),
+    status: statusEnum("status").notNull().default("New"),
+    notes: text("notes"),
+    tags: jsonb("tags").$type<string[]>().default([]),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "phone_check",
+      sql`length(${table.phone}) >= 10 AND length(${table.phone}) <= 15`,
+    ),
+  ],
+);
 
 export const buyerHistory = pgTable("buyer_history", {
   id: uuid("id").defaultRandom().primaryKey(),
